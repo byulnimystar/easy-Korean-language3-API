@@ -1,0 +1,481 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Korean Greeting Learner</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+KR:wght@400;700&display=swap');
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%);
+            min-height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        /* Image container for caricatures */
+        #image-container {
+            width: 100%;
+            height: 250px;
+            max-height: 35vh;
+            background-color: #fff;
+            border-radius: 1.5rem;
+            overflow: hidden;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.05);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+        }
+        #situationImage {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            display: block;
+            opacity: 0;
+            transform: scale(0.9);
+            transition: opacity 0.5s ease-out, transform 0.5s ease-out;
+        }
+        #situationImage.visible {
+            opacity: 1;
+            transform: scale(1);
+        }
+        .greeting-card {
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border-left: 5px solid transparent;
+        }
+        .greeting-card:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 15px rgba(0, 0, 0, 0.1);
+        }
+        .greeting-card.active {
+            border-left-color: #3b82f6; /* Blue-500 */
+            background-color: #eff6ff; /* Blue-50 */
+        }
+        /* Style for the button */
+        #playButton {
+            background-color: #4f46e5; /* Indigo-600 */
+            background-image: linear-gradient(to right, #6366f1, #4f46e5);
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.4);
+            transition: all 0.3s ease;
+        }
+        #playButton:hover:not(:disabled) {
+            background-image: linear-gradient(to right, #4f46e5, #3730a3); /* Indigo-700 */
+            transform: translateY(-2px);
+        }
+    </style>
+</head>
+<body ontouchstart="">
+
+    <div class="max-w-4xl w-full p-4 md:p-8 space-y-6">
+        <h1 class="text-3xl font-extrabold text-gray-900 text-center mb-6">
+            ✨ <span class="text-indigo-600">Korean Greeting</span> Learner App
+        </h1>
+        
+        <!-- 중앙 이미지 표시 영역 -->
+        <div id="image-container" class="mb-6">
+            <img id="situationImage" src="" alt="Situation Caricature">
+        </div>
+
+        <!-- 선택된 인사말 및 번역 표시 영역 -->
+        <div id="selectedGreetingContainer" class="bg-white p-6 rounded-xl shadow-lg border-2 border-indigo-200 min-h-[120px] flex flex-col justify-center">
+            <p id="koreanPhrase" class="text-3xl font-bold text-center text-indigo-700 mb-2 transition-all duration-300">
+                선택해주세요!
+            </p>
+            <p id="englishPhrase" class="text-md text-center text-gray-500 italic transition-all duration-300">
+                Please select a greeting below!
+            </p>
+        </div>
+
+        <!-- 오디오 재생 버튼 -->
+        <button id="playButton" onclick="handleInteraction()" 
+                class="w-full py-4 text-xl font-semibold text-white rounded-xl disabled:opacity-50 flex items-center justify-center space-x-2">
+            <span id="buttonText">🔊 문장 듣기 (Play Audio)</span>
+            <svg id="loadingSpinner" class="animate-spin h-5 w-5 text-white hidden" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+            </svg>
+        </button>
+        
+        <!-- API Key 경고 메시지 -->
+        <div id="apiKeyWarning" class="hidden bg-yellow-100 border-l-4 border-yellow-500 text-yellow-700 p-4 rounded-md mt-4" role="alert">
+            <p class="font-bold">⚠️ API 키 누락 경고</p>
+            <p class="text-sm">음성 기능을 사용하려면, 코드 내 "YOUR_GEMINI_API_KEY_HERE" 부분을 실제 Gemini API 키로 교체해야 합니다.</p>
+        </div>
+
+        <!-- 인사말 선택 카드 목록 -->
+        <div id="greetingsList" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <!-- Cards will be populated here -->
+        </div>
+
+        <!-- 메시지 박스 (Alert 대체) -->
+        <div id="messageBox" class="fixed inset-0 bg-gray-900 bg-opacity-70 hidden items-center justify-center p-4 z-50">
+            <div class="bg-white p-6 rounded-lg shadow-2xl w-full max-w-sm">
+                <p id="messageText" class="text-gray-700 text-lg font-medium mb-4 text-center">Error Message</p>
+                <button onclick="closeMessage()" class="w-full bg-indigo-500 text-white py-2 rounded-lg hover:bg-indigo-600 transition">Close</button>
+            </div>
+        </div>
+
+    </div>
+
+    <script type="module">
+        // --- Firebase Setup (Mandatory Boilerplate - For future features) ---
+        // GitHub Pages 배포 시 작동에 영향을 주지 않으므로 그대로 유지합니다.
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, setDoc, doc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db, auth, userId;
+
+        if (firebaseConfig) {
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+
+            onAuthStateChanged(auth, async (user) => {
+                if (user) {
+                    userId = user.uid;
+                    await setDoc(doc(db, `artifacts/${appId}/users/${userId}/config/metadata`), {
+                        last_login: new Date().toISOString(),
+                        app_name: "Korean Greeting Learner"
+                    }, { merge: true });
+                } else {
+                    try {
+                        if (initialAuthToken) {
+                            await signInWithCustomToken(auth, initialAuthToken);
+                        } else {
+                            await signInAnonymously(auth);
+                        }
+                    } catch (error) {
+                        console.error("Firebase Auth Error:", error);
+                        userId = crypto.randomUUID(); 
+                    }
+                }
+            });
+        }
+        // --- End Firebase Setup ---
+
+        // --- Core Application Data ---
+        // *********** GitHub 배포 시 필수 수정 항목 ***********
+        // 218행: 여기에 실제 Gemini API 키를 큰따옴표 안에 넣어주세요!
+        const API_KEY = "AIzaSyBVX1h4CZ0WYkLwZ9gzLRboedyb1fFMBzo"; // <--- 여기에 키를 넣어주세요.
+        // **************************************************
+        
+        const TTS_API_URL = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-tts:generateContent?key=${API_KEY}`;
+        const TTS_MODEL = "gemini-2.5-flash-preview-tts";
+        const TTS_VOICE = "Aoede"; 
+
+        let selectedGreeting = null;
+        let audioContext;
+        let playButton;
+        let loadingSpinner;
+        let buttonText;
+        let situationImage;
+        let apiKeyWarning;
+        
+        // 안정적인 흑백 플레이스홀더 이미지 URL 사용
+        const GREETINGS = [
+            { 
+                id: 1, 
+                situation: "1. Waking up in the morning and greeting an elder", 
+                korean: "안녕히 주무셨어요?", 
+                english: "Did you sleep peacefully? (Formal)", 
+                imageUrl: "https://placehold.co/400x250/000000/ffffff?text=MORNING+%7C+FORMAL", 
+                emoji: "☀️" 
+            },
+            { id: 2, situation: "2. Eating lunch with acquaintances", korean: "맛있게 드세요. 잘 먹겠습니다.", english: "Please enjoy your meal. I will eat well. (Polite)", imageUrl: "https://placehold.co/400x250/000000/ffffff?text=LUNCH+%7C+EATING", emoji: "🍜" },
+            { id: 3, situation: "3. Tea time with colleagues in the afternoon", korean: "오늘 하루 어땠어요? 그 문제는 잘 해결되었나요?", english: "How was your day? Was that problem solved well? (Semi-Formal)", imageUrl: "https://placehold.co/400x250/000000/ffffff?text=AFTERNOON+%7C+COFFEE", emoji: "☕" },
+            { id: 4, situation: "4. Leaving work/End of the workday", korean: "모두 수고 많으셨어요, 내일 뵙겠습니다.", english: "Everyone worked hard, see you tomorrow. (Polite/Formal)", imageUrl: "https://placehold.co/400x250/000000/ffffff?text=LEAVING+%7C+GOODBYE", emoji: "🌙" },
+            { id: 5, situation: "5. Night reflection (Self-talk)", korean: "엘리사, 오늘도 열심히 살았고 감사한 일도 많았어. 오늘밤 잘 자고 내일 또 행복한 하루의 시작을 기도해.", english: "Elisa, you worked hard today, and there were many things to be thankful for. Sleep well tonight, and I pray for another happy day to start tomorrow. (Casual/Intimate)", imageUrl: "https://placehold.co/400x250/000000/ffffff?text=NIGHT+%7C+REFLECTION", emoji: "⭐" },
+        ];
+
+        // --- Utility Functions ---
+
+        /** Shows a custom message box instead of alert() */
+        function showMessage(text) {
+            document.getElementById('messageText').textContent = text;
+            document.getElementById('messageBox').classList.remove('hidden');
+            document.getElementById('messageBox').classList.add('flex');
+        }
+
+        /** Closes the custom message box */
+        window.closeMessage = function() {
+            document.getElementById('messageBox').classList.add('hidden');
+            document.getElementById('messageBox').classList.remove('flex');
+        }
+
+        /** Converts Base64 string to ArrayBuffer for audio processing */
+        function base64ToArrayBuffer(base64) {
+            const binaryString = atob(base64);
+            const len = binaryString.length;
+            const bytes = new Uint8Array(len);
+            for (let i = 0; i < len; i++) {
+                bytes[i] = binaryString.charCodeAt(i);
+            }
+            return bytes.buffer;
+        }
+
+        /** Converts raw PCM audio data to WAV Blob */
+        function pcmToWav(pcm16, sampleRate) {
+            const numChannels = 1;
+            const bytesPerSample = 2; // Int16Array
+            const buffer = new ArrayBuffer(44 + pcm16.length * bytesPerSample);
+            const view = new DataView(buffer);
+
+            // RIFF chunk descriptor
+            writeString(view, 0, 'RIFF');
+            view.setUint32(4, 36 + pcm16.length * bytesPerSample, true);
+            writeString(view, 8, 'WAVE');
+            // FMT sub-chunk
+            writeString(view, 12, 'fmt ');
+            view.setUint32(16, 16, true);
+            view.setUint16(20, 1, true); // Linear PCM
+            view.setUint16(22, numChannels, true);
+            view.setUint32(24, sampleRate, true);
+            view.setUint32(28, sampleRate * numChannels * bytesPerSample, true); // Byte rate
+            view.setUint16(32, numChannels * bytesPerSample, true); // Block align
+            view.setUint16(34, 16, true); // Bits per sample
+            // Data sub-chunk
+            writeString(view, 36, 'data');
+            view.setUint32(40, pcm16.length * bytesPerSample, true);
+
+            // Write PCM data
+            let offset = 44;
+            for (let i = 0; i < pcm16.length; i++, offset += bytesPerSample) {
+                view.setInt16(offset, pcm16[i], true);
+            }
+
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+
+        /** Helper for writing strings to DataView */
+        function writeString(view, offset, string) {
+            for (let i = 0; i < string.length; i++) {
+                view.setUint8(offset + i, string.charCodeAt(i));
+            }
+        }
+
+        /** Generates a simple click sound using AudioContext */
+        function generateClickSound() {
+            if (!audioContext) {
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            }
+            if (audioContext.state === 'suspended') {
+                audioContext.resume();
+            }
+
+            const oscillator = audioContext.createOscillator();
+            const gainNode = audioContext.createGain();
+
+            oscillator.connect(gainNode);
+            gainNode.connect(audioContext.destination);
+
+            oscillator.type = 'sine'; // Basic tone
+            oscillator.frequency.setValueAtTime(440, audioContext.currentTime); // A4
+            gainNode.gain.setValueAtTime(0.5, audioContext.currentTime);
+
+            // Quick decay
+            gainNode.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + 0.05);
+            
+            oscillator.start();
+            oscillator.stop(audioContext.currentTime + 0.05);
+        }
+
+        // --- Core Application Logic ---
+
+        /** Handles selecting a greeting from the list */
+        window.selectGreeting = function(id) {
+            generateClickSound();
+
+            const newGreeting = GREETINGS.find(g => g.id === id);
+            if (newGreeting === selectedGreeting) {
+                // If the same card is clicked, just play the sound/audio
+                return;
+            }
+
+            selectedGreeting = newGreeting;
+
+            // Update UI display
+            document.getElementById('koreanPhrase').textContent = selectedGreeting.korean;
+            document.getElementById('englishPhrase').textContent = selectedGreeting.english;
+            
+            // Update active state in list
+            document.querySelectorAll('.greeting-card').forEach(card => {
+                card.classList.remove('active');
+            });
+            document.getElementById(`card-${id}`).classList.add('active');
+
+            // Update the image
+            updateImage(selectedGreeting.imageUrl);
+        }
+        
+        /** Updates the situation image */
+        function updateImage(imageUrl) {
+            // Check if imageUrl is valid before starting the transition
+            if (!imageUrl) {
+                situationImage.classList.remove('visible');
+                situationImage.src = '';
+                return;
+            }
+
+            situationImage.classList.remove('visible'); // Start fade out
+            setTimeout(() => {
+                situationImage.src = imageUrl;
+                situationImage.onload = () => {
+                    situationImage.classList.add('visible'); // Fade in once loaded
+                };
+                situationImage.onerror = () => {
+                    console.error("Image failed to load:", imageUrl);
+                    // Fallback to text if image fails
+                    situationImage.classList.remove('visible');
+                };
+            }, 300); // Allow time for fade out before changing src
+        }
+
+        /** Handles the main interaction (Play Audio) */
+        window.handleInteraction = async function() {
+            generateClickSound();
+
+            if (!selectedGreeting) {
+                showMessage("먼저 문장을 선택해주세요! (Please select a greeting first!)");
+                return;
+            }
+            
+            // API Key 유효성 검사 및 경고 표시 (353행 근처의 체크 로직)
+            if (API_KEY === "YOUR_GEMINI_API_KEY_HERE" || API_KEY === "") {
+                showMessage("API 키가 설정되지 않았습니다. GitHub Pages에서 음성 기능을 사용하려면, 코드의 API_KEY 변수에 실제 Gemini API 키를 입력해야 합니다.");
+                return;
+            }
+
+            // Disable button and show loading
+            playButton.disabled = true;
+            buttonText.textContent = "오디오 생성 중...";
+            loadingSpinner.classList.remove('hidden');
+
+            try {
+                // 1. Prepare TTS payload
+                const payload = {
+                    contents: [{
+                        parts: [{ text: selectedGreeting.korean }]
+                    }],
+                    generationConfig: {
+                        responseModalities: ["AUDIO"],
+                        speechConfig: {
+                            voiceConfig: {
+                                prebuiltVoiceConfig: { voiceName: TTS_VOICE }
+                            }
+                        }
+                    },
+                    model: TTS_MODEL
+                };
+
+                // 2. Fetch with exponential backoff
+                let response;
+                for (let i = 0; i < 3; i++) { // Max 3 tries
+                    response = await fetch(TTS_API_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+                    if (response.ok) break;
+                    if (response.status === 429 && i < 2) {
+                        await new Promise(resolve => setTimeout(resolve, Math.pow(2, i) * 1000));
+                    } else {
+                        throw new Error(`API call failed with status: ${response.status}`);
+                    }
+                }
+
+                if (!response.ok) throw new Error("Failed to generate audio after retries.");
+
+                const result = await response.json();
+                const part = result?.candidates?.[0]?.content?.parts?.[0];
+                const audioData = part?.inlineData?.data;
+                const mimeType = part?.inlineData?.mimeType;
+
+                if (!audioData || !mimeType || !mimeType.startsWith("audio/")) {
+                    throw new Error("Invalid audio response structure or missing data.");
+                }
+                
+                const rateMatch = mimeType.match(/rate=(\d+)/);
+                const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000; 
+
+                // 3. Decode and play audio
+                const pcmData = base64ToArrayBuffer(audioData);
+                const pcm16 = new Int16Array(pcmData);
+                const wavBlob = pcmToWav(pcm16, sampleRate);
+                
+                const audioUrl = URL.createObjectURL(wavBlob);
+                const audio = new Audio(audioUrl);
+                
+                audio.play();
+                
+            } catch (error) {
+                console.error("Audio Generation/Playback Error:", error);
+                showMessage(`음성 생성에 실패했어요: ${error.message}. API 키를 확인해주세요.`);
+            } finally {
+                // Re-enable button
+                playButton.disabled = false;
+                buttonText.textContent = "🔊 문장 듣기 (Play Audio)";
+                loadingSpinner.classList.add('hidden');
+            }
+        }
+
+        /** Renders the greeting selection cards */
+        function renderGreetings() {
+            const listContainer = document.getElementById('greetingsList');
+            listContainer.innerHTML = GREETINGS.map(g => `
+                <div id="card-${g.id}" onclick="selectGreeting(${g.id})"
+                     class="greeting-card bg-white p-4 rounded-xl shadow-md flex items-center space-x-4 border border-gray-100">
+                    <span class="text-3xl">${g.emoji}</span>
+                    <div class="flex-grow">
+                        <p class="font-semibold text-gray-800">${g.korean}</p>
+                        <p class="text-sm text-gray-500">${g.situation}</p>
+                    </div>
+                </div>
+            `).join('');
+
+            // Select the first greeting by default on load
+            if (GREETINGS.length > 0) {
+                selectGreeting(GREETINGS[0].id);
+            }
+        }
+        
+        // API Key 경고 UI 설정
+        function checkApiKey() {
+            if (API_KEY === "YOUR_GEMINI_API_KEY_HERE" || API_KEY === "") {
+                apiKeyWarning.classList.remove('hidden');
+            } else {
+                apiKeyWarning.classList.add('hidden');
+            }
+        }
+
+        // --- Initialize App on Load ---
+        window.onload = function() {
+            playButton = document.getElementById('playButton');
+            loadingSpinner = document.getElementById('loadingSpinner');
+            buttonText = document.getElementById('buttonText');
+            situationImage = document.getElementById('situationImage');
+            apiKeyWarning = document.getElementById('apiKeyWarning');
+
+            checkApiKey();
+            renderGreetings();
+        };
+
+        // Attach global click handler to body for the sound effect
+        document.body.addEventListener('click', (e) => {
+            if (e.target.closest('#playButton')) return;
+            if (e.target.closest('.greeting-card')) return;
+            generateClickSound();
+        });
+
+    </script>
+</body>
+</html>
